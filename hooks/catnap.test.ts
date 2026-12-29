@@ -197,6 +197,7 @@ test('at the soft line the soft note lands once, then the strict note at the lin
     /\n- Make that call in the same response as the piece's last action \(for example the command that runs the tests\), as its last tool call, not in a reply of its own/,
   )
   expect(soft).toMatch(/You will not see that action's result before the compaction, so your handoff's next step starts with checking it\.\n/)
+  expect(soft).toMatch(/still waiting for your answer, write it in full first, as text before that call/)
   expect(soft).not.toMatch(/save-before-compact/)
   expect(soft).toMatch(/compact_now/)
   expect(soft).not.toMatch(/do not wait for a better moment/)
@@ -206,6 +207,29 @@ test('at the soft line the soft note lands once, then the strict note at the lin
   expect((await $.tool.call(read)).context ?? []).toEqual([])
   w.pct = 60
   expect((await $.tool.call(read)).context?.[0] ?? '').toMatch(/Context is at 60% of the window \(the line is 60%\)\. Save and compact now/)
+})
+
+// The desktop app's closing tool: Claude's answer to the person comes right after it, so a note there cuts in before it
+const wrapUp = { tool: 'mcp__ccd_turn__wrap_up', recap: 'done' } as never
+
+test('the soft note skips a closing tool and lands on the next tool call', async ($, on) => {
+  world(on, { pct: 50 })
+  await start($)
+  expect((await $.tool.call(wrapUp)).context ?? []).toEqual([])
+  // a name that only starts like it is an ordinary tool
+  const next = await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up_all' } as never)
+  expect(next.context?.[0] ?? '').toMatch(/comfortable moment/)
+})
+
+test('the strict note skips a closing tool; the ask comes after the turn that holds the answer', async ($, on) => {
+  const { w, clock } = world(on, { pct: 65 })
+  await start($)
+  expect((await $.tool.call(wrapUp)).context ?? []).toEqual([])
+  expect(w.prompts).toEqual([])
+  await $.turn.complete({ reason: 'answer', isAborted: false, turnId: 't1', answer: 'the answer', durationMs: 1 })
+  await clock.advance(3200)
+  expect(w.prompts.length).toBe(1)
+  expect(w.prompts[0] ?? '').toMatch(/Your last turn ended with context at 65%/)
 })
 
 test('a turn that ends between the soft line and the line gets no ask', async ($, on) => {
@@ -253,6 +277,7 @@ test('past the line the note lands once, then again two points later', async ($,
   const first = await $.tool.call(read)
   expect(first.context?.[0] ?? '').toMatch(/Context is at 61% of the window \(the line is 60%\)/)
   expect(first.context?.[0] ?? '').toMatch(/do not wait for a better moment/)
+  expect(first.context?.[0] ?? '').toMatch(/still waiting for your answer, write it in full first, as text before that call/)
   expect(first.context?.[0] ?? '').toMatch(/write your handoff \(the task, what is done, the next step, open decisions, the files that matter, and every instruction from the person that still applies, in their words\) straight into the note/)
   expect(first.context?.[0] ?? '').toMatch(/3\. Call mcp__catnap__compact_now with your handoff as note/)
   expect(first.context?.[0] ?? '').toMatch(
@@ -1332,7 +1357,7 @@ test('the tool says when to use it', async ($, on) => {
     /Use it when a \[catnap\] note asks you to, or when the person asks for a compaction; before that, carry on: the window has room, and the note tells you when\./,
   )
   expect(w.descriptions.join('\n')).toMatch(
-    /no separate file is needed\. Make that call in the same response as your last action \(for example the command that runs the tests\), as its last tool call, not in a reply of its own: a reply of its own reads the whole conversation once more\. You will not see that action's result before the compaction, so your handoff's next step starts with checking it\. After calling it, end your reply at once/,
+    /no separate file is needed\. Make that call in the same response as your last action \(for example the command that runs the tests\), as its last tool call, not in a reply of its own: a reply of its own reads the whole conversation once more\. You will not see that action's result before the compaction, so your handoff's next step starts with checking it\. If the person is still waiting for your answer, write it in full first, .* After calling it, end your reply at once/,
   )
 })
 
