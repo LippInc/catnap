@@ -265,13 +265,24 @@ const alongside = (what: string): string =>
   'not in a reply of its own: a reply of its own reads the whole conversation once more. ' +
   "You will not see that action's result before the compaction, so your handoff's next step starts with checking it."
 
+// In 3 of 21 naps in one set of chat logs (2026-12-29) the person never got the answer: Claude napped before writing it, and
+// its handoff said "answered". Two changes: this line in every note and in the tool's description, and no note on the
+// result of a closing tool (CLOSING_TOOL below).
+const OWED =
+  'If the person is still waiting for your answer, write it in full first, as text before that call: nothing you write after the call is sent. ' +
+  'A recap in a tool call is not the answer, and a handoff may say "answered" only when the answer is already written in the chat; otherwise it says the answer is still owed and holds its content.'
+
+// A tool that only closes the turn (the desktop app's mcp__ccd_turn__wrap_up): Claude's answer to the person comes
+// right after it, so a note on its result lands between the work and the answer.
+const CLOSING_TOOL = /(?:^|__)wrap_up$/
+
 const steps = (tool: string, save: string): string =>
   [
-    '1. Finish only the step you are on; start nothing new.',
+    `1. Finish only the step you are on; start nothing new. ${OWED}`,
     `2. Save everything a fresh start would need: ${saveHow(save)}.`,
     `3. Call ${tool} with ${callWith(save)}, and what the summary must keep (the task, the next step, open decisions) as keep. ` +
       `${alongside("the step's last action")} If the step is already done, call it now.`,
-    '4. End your reply right there: no more tool calls and no closing summary. The compaction runs once your turn ends, and a message then gives you your handoff back and tells you to continue.',
+    '4. End your reply right there, after the call: no more tool calls and no more text. The compaction runs once your turn ends, and a message then gives you your handoff back and tells you to continue.',
   ].join('\n')
 
 export const softText = (p: number, t: number, tool: string, save = '') =>
@@ -280,6 +291,7 @@ export const softText = (p: number, t: number, tool: string, save = '') =>
     '- Finish the piece you are on, and finish it properly (for example the page, section or feature: done, checked, saved). Do not start the next big piece before compacting.',
     `- At that clean break: ${saveShort(save)}, call ${tool} with ${callWith(save)} and what the summary must keep, then end your reply.`,
     `- ${alongside("the piece's last action")}`,
+    `- ${OWED}`,
     '- If your reply is ending anyway (the work is done, or you are waiting on the user), that is a good moment too.',
   ].join('\n')
 
@@ -585,6 +597,7 @@ export const register: Register = (on, options) => {
           ? `Call it once everything needed to pick the work up again is saved (normally by ${save}), with the handoff file's path. `
           : `Call it with your handoff as note (${HANDOFF_PARTS}); no separate file is needed. `) +
         `${alongside('your last action')} ` +
+        `${OWED} ` +
         'After calling it, end your reply at once: no more tool calls and no more text. Main conversation only.',
       inputSchema: {
         type: 'object',
@@ -894,6 +907,8 @@ export const register: Register = (on, options) => {
     if (pct === undefined) return r
     const l = lifted(c)
     noteFloor(c, l)
+    // the answer comes next: the note waits for the next tool call, or the turn's end past the strict line
+    if (CLOSING_TOOL.test(String(e.tool))) return r
     if (pct < l.threshold) {
       // the soft line: one note per cycle, then quiet until the strict line
       if (softNoted || l.soft >= l.threshold || pct < l.soft) return r
